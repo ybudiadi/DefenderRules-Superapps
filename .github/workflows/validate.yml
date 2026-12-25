@@ -1,0 +1,41 @@
+name: Validate Defender rules
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rules:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Validate rules and run offline deployment tests
+        shell: pwsh
+        run: |
+          ./scripts/Deploy-DefenderRules.ps1 -ValidateOnly
+          ./tests/DefenderRules.Tests.ps1
+          ./tests/Grant-GraphPermission.Tests.ps1
+      - name: Compile Bicep
+        shell: pwsh
+        run: |
+          az bicep build --file ./infra/bicep/main.bicep --stdout > $null
+          if ($LASTEXITCODE -ne 0) { throw 'Bicep compilation failed.' }
+  terraform:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        with:
+          terraform_version: 1.14.3
+          terraform_wrapper: false
+      - working-directory: infra/terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false -lockfile=readonly
+          terraform validate

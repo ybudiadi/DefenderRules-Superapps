@@ -1,0 +1,7 @@
+infra/bicep/main.json
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+!*.example.tfvars

@@ -1,0 +1,49 @@
+name: Deploy Defender rules
+on:
+  push:
+    branches: [main]
+    paths: ['rules/**', 'schemas/**', 'scripts/**', 'tests/**', '.github/workflows/deploy-rules.yml']
+  workflow_dispatch:
+    inputs:
+      plan:
+        description: Read-only comparison; do not modify rules
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: defender-rules-production
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
+        with:
+          persist-credentials: false
+      - shell: pwsh
+        run: |
+          ./scripts/Deploy-DefenderRules.ps1 -ValidateOnly
+          ./tests/DefenderRules.Tests.ps1
+  deploy:
+    needs: validate
+    runs-on: windows-2022
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.0
+        with:
+          client-id: ${{ vars.DEFENDER_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Apply or compare rules
+        shell: pwsh
+        env:
+          PLAN_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.plan }}
+        run: ./scripts/Deploy-DefenderRules.ps1 -Plan:($env:PLAN_ONLY -eq 'true')

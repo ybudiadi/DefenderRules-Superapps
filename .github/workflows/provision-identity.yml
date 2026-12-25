@@ -1,0 +1,79 @@
+name: Provision Defender deployment identity
+on:
+  workflow_dispatch:
+    inputs:
+      tool:
+        description: Alternative infrastructure tool (choose one owner)
+        type: choice
+        options: [bicep, terraform]
+        default: bicep
+permissions:
+  contents: read
+concurrency:
+  group: defender-identity-bootstrap
+  cancel-in-progress: false
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    environment: bootstrap
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ vars.BOOTSTRAP_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: 'true'
+      ARM_USE_AZUREAD: 'true'
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_resource_group_name: ${{ vars.AZURE_RESOURCE_GROUP }}
+      TF_VAR_github_repository: ${{ github.repository }}
+      TARGET_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      TARGET_REPOSITORY: ${{ github.repository }}
+      STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
+      STATE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+      STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.0
+        with:
+          client-id: ${{ vars.BOOTSTRAP_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Deploy Bicep identity
+        if: inputs.tool == 'bicep'
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TARGET_RESOURCE_GROUP)) { throw 'Resource group variable is required.' }
+          az deployment group create --resource-group $env:TARGET_RESOURCE_GROUP --name defender-rules-identity `
+            --template-file ./infra/bicep/main.bicep --parameters "githubRepository=$env:TARGET_REPOSITORY" `
+            --query properties.outputs --output json --only-show-errors
+          if ($LASTEXITCODE -ne 0) { throw 'Bicep deployment failed.' }
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
+        if: inputs.tool == 'terraform'
+        with:
+          terraform_version: 1.14.3
+          terraform_wrapper: false
+      - name: Deploy Terraform identity
+        if: inputs.tool == 'terraform'
+        working-directory: infra/terraform
+        shell: pwsh
+        run: |
+          foreach ($value in @($env:STATE_RESOURCE_GROUP, $env:STATE_ACCOUNT, $env:STATE_CONTAINER)) {
+            if ([string]::IsNullOrWhiteSpace($value)) { throw 'Terraform state variables are required.' }
+          }
+          terraform init -lockfile=readonly "-backend-config=resource_group_name=$env:STATE_RESOURCE_GROUP" `
+            "-backend-config=storage_account_name=$env:STATE_ACCOUNT" "-backend-config=container_name=$env:STATE_CONTAINER" `
+            "-backend-config=key=defender-rules.tfstate"
+          if ($LASTEXITCODE -ne 0) { throw 'Terraform initialization failed.' }
+          terraform validate
+          if ($LASTEXITCODE -ne 0) { throw 'Terraform validation failed.' }
+          terraform plan -out=identity.tfplan
+          if ($LASTEXITCODE -ne 0) { throw 'Terraform planning failed.' }
+          terraform apply identity.tfplan
+          if ($LASTEXITCODE -ne 0) { throw 'Terraform deployment failed.' }
+          terraform output -json
+          if ($LASTEXITCODE -ne 0) { throw 'Terraform output failed.' }
