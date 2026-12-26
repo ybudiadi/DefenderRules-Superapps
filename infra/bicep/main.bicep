@@ -6,6 +6,10 @@ param githubRepository string
 @description('Protected GitHub environment used by the rule deployment job.')
 param githubEnvironment string = 'production'
 
+@description('Exact GitHub OIDC subject. Override the name-based default for repositories using immutable subjects.')
+@minLength(1)
+param githubSubject string = 'repo:${githubRepository}:environment:${githubEnvironment}'
+
 param identityName string = 'defender-rules-deployer'
 param location string = resourceGroup().location
 
@@ -19,7 +23,7 @@ resource federation 'Microsoft.ManagedIdentity/userAssignedIdentities/federatedI
   name: 'github-environment'
   properties: {
     issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:${githubRepository}:environment:${githubEnvironment}'
+    subject: githubSubject
     audiences: ['api://AzureADTokenExchange']
   }
 }

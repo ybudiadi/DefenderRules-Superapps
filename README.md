@@ -20,7 +20,7 @@ Publish **this folder's contents as the root of a standalone GitHub repository**
 4. Existing Azure resource group for the identity. A separate, administrator-provisioned bootstrap app or managed identity must trust:
    - issuer: `https://token.actions.githubusercontent.com`
    - audience: `api://AzureADTokenExchange`
-   - subject: `repo:OWNER/REPOSITORY:environment:bootstrap`
+   - subject: the exact `sub` claim emitted for the `bootstrap` environment, including immutable owner/repository IDs when present (see below).
 5. Bootstrap needs Contributor on the target resource group; it does **not** need Defender permissions or tenant-admin permissions. The routine Defender identity needs **no Azure subscription RBAC role**.
 6. Terraform only: existing private state storage/container with Azure AD authentication, blob versioning and restricted access. Grant bootstrap **Storage Blob Data Contributor** on the container. Hosted runners must have permitted network access to the backend. Never put storage keys in backend configuration.
 
@@ -36,6 +36,7 @@ Set environment variables in GitHub **bootstrap** (these are non-secret configur
 | `AZURE_TENANT_ID` | Tenant ID |
 | `AZURE_SUBSCRIPTION_ID` | Subscription hosting the managed identity |
 | `AZURE_RESOURCE_GROUP` | Existing target resource group |
+| `DEFENDER_FEDERATED_SUBJECT` | Exact OIDC subject for the **production** environment; used to provision the Defender identity credential |
 | `TF_STATE_RESOURCE_GROUP` | Terraform backend resource group (Terraform only) |
 | `TF_STATE_STORAGE_ACCOUNT` | Terraform backend storage account (Terraform only) |
 | `TF_STATE_CONTAINER` | Terraform backend container (Terraform only) |
@@ -48,8 +49,29 @@ Alternatively, provision locally using Azure CLI and Bicep:
 az login
 az deployment group create --resource-group $env:AZURE_RESOURCE_GROUP `
   --template-file .\infra\bicep\main.bicep `
-  --parameters "githubRepository=$env:GITHUB_REPOSITORY"
+  --parameters "githubRepository=$env:GITHUB_REPOSITORY" "githubSubject=$env:DEFENDER_FEDERATED_SUBJECT"
 ```
+
+### Match GitHub immutable OIDC subjects
+
+New GitHub repositories can emit `repo:OWNER@OWNER_ID/REPOSITORY@REPOSITORY_ID:environment:NAME` instead of the older name-only subject. Entra matches the issuer, audience, and subject exactly, including case. `AADSTS700213` at `azure/login` means no matching credential was found on the identity selected by the configured client ID; interactive login in the runner is not the fix.
+
+Check the repository configuration without retrieving a token:
+
+```powershell
+gh api repos/OWNER/REPOSITORY/actions/oidc/customization/sub
+```
+
+For this repository, the returned prefix is `repo:ybudiadi@28953525/DefenderRules-Superapps@1511918378`. Configure:
+
+| Identity/configuration | Exact subject |
+| --- | --- |
+| Existing bootstrap identity's Entra federated credential | `repo:ybudiadi@28953525/DefenderRules-Superapps@1511918378:environment:bootstrap` |
+| GitHub **bootstrap** variable `DEFENDER_FEDERATED_SUBJECT` | `repo:ybudiadi@28953525/DefenderRules-Superapps@1511918378:environment:production` |
+
+In Entra, locate the app registration or user-assigned managed identity whose **client ID** equals `BOOTSTRAP_CLIENT_ID`. Add an exact-subject federated credential using issuer `https://token.actions.githubusercontent.com` and audience `api://AzureADTokenExchange`. If the GitHub wizard generates a name-only subject, use the Other issuer option to enter the exact subject. Verify the configured tenant too. The bootstrap credential must exist before the workflow can provision anything.
+
+Push the updated provisioning files and run a new **Provision Defender deployment identity** workflow. It passes `DEFENDER_FEDERATED_SUBJECT` into either IaC alternative so the newly provisioned production credential also matches immutable subjects. Direct Bicep/Terraform users should pass `githubSubject` / `github_subject` explicitly; omitting these overrides retains the legacy name-based defaults for existing callers. Do not disable immutable subjects or introduce a wildcard to bypass the mismatch. After successful authentication, retire obsolete name-only credentials through a reviewed administrator change.
 
 Record the returned client ID, principal/object ID, and tenant ID. A tenant administrator must then grant the managed identity Microsoft Graph's **CustomDetection.ReadWrite.All application permission**:
 
@@ -80,7 +102,7 @@ Set **production** environment variables:
 | `DEFENDER_CLIENT_ID` | Newly provisioned managed identity client ID |
 | `AZURE_TENANT_ID` | Its tenant ID |
 
-The provisioned identity trusts exactly `repo:OWNER/REPOSITORY:environment:production`. Rename the repository/environment only with corresponding federation and workflow changes.
+The provisioned identity trusts exactly the configured `DEFENDER_FEDERATED_SUBJECT`. Repository/owner/environment changes require review of federation and workflow configuration.
 
 ## Rule lifecycle
 

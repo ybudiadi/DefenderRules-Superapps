@@ -29,8 +29,10 @@ jobs:
       TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       TF_VAR_resource_group_name: ${{ vars.AZURE_RESOURCE_GROUP }}
       TF_VAR_github_repository: ${{ github.repository }}
+      TF_VAR_github_subject: ${{ vars.DEFENDER_FEDERATED_SUBJECT }}
       TARGET_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       TARGET_REPOSITORY: ${{ github.repository }}
+      TARGET_SUBJECT: ${{ vars.DEFENDER_FEDERATED_SUBJECT }}
       STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
       STATE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
       STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
@@ -38,6 +40,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.3.1
         with:
           persist-credentials: false
+      - name: Validate production federation configuration
+        shell: pwsh
+        run: |
+          if ($env:TARGET_SUBJECT -notmatch '^repo:[A-Za-z0-9_.@/-]+:environment:production$') {
+            throw 'Set bootstrap environment variable DEFENDER_FEDERATED_SUBJECT to the exact production OIDC subject.'
+          }
       - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2.3.0
         with:
           client-id: ${{ vars.BOOTSTRAP_CLIENT_ID }}
@@ -49,7 +57,7 @@ jobs:
         run: |
           if ([string]::IsNullOrWhiteSpace($env:TARGET_RESOURCE_GROUP)) { throw 'Resource group variable is required.' }
           az deployment group create --resource-group $env:TARGET_RESOURCE_GROUP --name defender-rules-identity `
-            --template-file ./infra/bicep/main.bicep --parameters "githubRepository=$env:TARGET_REPOSITORY" `
+            --template-file ./infra/bicep/main.bicep --parameters "githubRepository=$env:TARGET_REPOSITORY" "githubSubject=$env:TARGET_SUBJECT" `
             --query properties.outputs --output json --only-show-errors
           if ($LASTEXITCODE -ne 0) { throw 'Bicep deployment failed.' }
       - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd # v3.1.2
