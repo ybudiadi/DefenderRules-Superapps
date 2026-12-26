@@ -65,7 +65,21 @@ function Invoke-DefenderGraph {
             Start-Sleep -Seconds $delay
             continue
         }
-        throw "Graph $Method failed (HTTP $status). Check permissions, rule validity, and service health."
+        $errorCode = 'unavailable'
+        try {
+            $details = ConvertFrom-Json -InputObject $response.Content -AsHashtable -ErrorAction Stop
+            if ($details -is [System.Collections.IDictionary] -and
+                $details.Contains('error') -and
+                $details.error -is [System.Collections.IDictionary] -and
+                $details.error.Contains('code') -and
+                $details.error.code -is [string] -and
+                $details.error.code -cmatch '^[A-Za-z0-9_.-]{1,100}$') {
+                $errorCode = $details.error.code
+            }
+        } catch {
+            throw "Graph $Method failed (HTTP $status); error details were not readable."
+        }
+        throw "Graph $Method failed (HTTP $status; code $errorCode)."
     }
 }
 
