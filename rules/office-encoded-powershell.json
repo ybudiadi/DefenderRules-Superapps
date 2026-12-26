@@ -14,7 +14,7 @@
       "severity": "medium",
       "recommendedActions": "Review the parent document, process tree, and device timeline.",
       "entityMappings": { "hosts": [{ "deviceIdColumn": "DeviceId", "nameColumn": "DeviceName" }] },
-      "tactics": [{ "tactic": "Execution", "techniques": [{ "technique": "T1059.001" }] }]
+      "tactics": [{ "tactic": "Execution", "techniques": [{ "technique": "T1059" }] }]
     }
   }
 }
