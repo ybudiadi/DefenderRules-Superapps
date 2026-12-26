@@ -9,7 +9,7 @@
   "schedule": { "frequency": "PT1H" },
   "detectionAction": {
     "alertTemplate": {
-      "title": "Office application started Command Prompt",
+      "title": "Office application started Command Prompt2",
       "description": "An Office application launched cmd.exe.",
       "severity": "medium",
       "recommendedActions": "Review the document, process tree, and device timeline.",
