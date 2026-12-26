@@ -35,6 +35,16 @@ variable "github_environment" {
   default = "production"
 }
 
+variable "github_subject" {
+  type        = string
+  default     = null
+  description = "Exact GitHub OIDC subject. Override the name-based default for repositories using immutable subjects."
+  validation {
+    condition     = var.github_subject == null || can(regex("^repo:[A-Za-z0-9_.@/-]+:environment:[A-Za-z0-9_.-]+$", var.github_subject))
+    error_message = "Use the exact repo:owner/repository:environment:name subject, including immutable IDs when present."
+  }
+}
+
 variable "identity_name" {
   type    = string
   default = "defender-rules-deployer"
@@ -55,7 +65,7 @@ resource "azurerm_federated_identity_credential" "github" {
   resource_group_name = data.azurerm_resource_group.target.name
   parent_id           = azurerm_user_assigned_identity.deployer.id
   issuer              = "https://token.actions.githubusercontent.com"
-  subject             = "repo:${var.github_repository}:environment:${var.github_environment}"
+  subject             = coalesce(var.github_subject, "repo:${var.github_repository}:environment:${var.github_environment}")
   audience            = ["api://AzureADTokenExchange"]
 }
 
