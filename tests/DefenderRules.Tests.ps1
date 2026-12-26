@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $module = Import-Module (Join-Path $PSScriptRoot '..\scripts\DefenderRules.psm1') -Force -PassThru
 $rules = @(Read-DefenderRules (Join-Path $PSScriptRoot '..\rules'))
 $rule = $rules[0]
+$rules = @($rule)
 
 function Assert-True {
     param([bool]$Condition, [string]$Message)
