@@ -1,7 +1,7 @@
 {
   "id": "office-encoded-powershell",
   "displayName": "Suspicious encoded PowerShell from Office",
-  "description": "Example detection: tune in Advanced Hunting before enabling. Example detection: preflight test one.",
+  "description": "Example detection: tune in Advanced Hunting before enabling. Preflight test three.",
   "status": "disabled",
   "queryCondition": {
     "queryText": "DeviceProcessEvents\n| where InitiatingProcessFileName in~ ('winword.exe', 'excel.exe', 'outlook.exe')\n| where FileName in~ ('powershell.exe', 'pwsh.exe')\n| where ProcessCommandLine has_any ('-enc', '-encodedcommand')\n| project Timestamp, DeviceId, ReportId, DeviceName"
