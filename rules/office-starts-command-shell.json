@@ -16,7 +16,7 @@
       "entityMappings": {
         "hosts": [{ "deviceIdColumn": "DeviceId", "nameColumn": "DeviceName" }]
       },
-      "tactics": [{ "tactic": "Execution", "techniques": [{ "technique": "T1059.003" }] }]
+      "tactics": [{ "tactic": "Execution", "techniques": [{ "technique": "T1059" }] }]
     }
   }
 }
