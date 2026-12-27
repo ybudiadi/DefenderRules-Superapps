@@ -19,6 +19,7 @@ jobs:
           ./scripts/Deploy-DefenderRules.ps1 -ValidateOnly
           ./tests/DefenderRules.Tests.ps1
           ./tests/Grant-GraphPermission.Tests.ps1
+          ./tests/DefenderBacktest.Tests.ps1
       - name: Compile Bicep
         shell: pwsh
         run: |
