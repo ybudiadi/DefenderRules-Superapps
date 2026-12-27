@@ -112,6 +112,80 @@ The provisioned identity trusts exactly the configured `DEFENDER_FEDERATED_SUBJE
 4. On `main`, manually run **Deploy Defender rules** with `plan=true` for read-only comparison. The protected environment approval still applies.
 5. Merge rule changes to `main`; after validation and production approval, the deployment job creates or patches by ID and verifies the saved desired fields. Initially the sample remains **disabled**. Enable only after tuning and review.
 
+### Author a rule from KQL
+
+In VS Code Copilot Chat, select an editing agent and run `/prepare-defender-rule` with your KQL. The prompt asks Copilot to recommend a description, severity, schedule, and MITRE tactic and parent technique, explain uncertainty, and request your approval. Recommendations are not authoritative: verify the MITRE mapping, query, alert noise, schedule, and entity columns in your tenant. The prompt does not call an AI service itself; it uses the selected Copilot agent. Do not include secrets or personal data in queries.
+
+After you approve the proposed metadata, the agent creates two files outside `rules/`:
+
+- `rule-sources/<id>.kql`: the query. Use a single supported table, preserve `Timestamp`, `DeviceId`, `ReportId`, and mapped columns, and follow the historical preflight restrictions below.
+- `rule-sources/<id>.metadata.json`: the normal rule JSON **without** `queryCondition`. Its `id` must match both filenames. Specify the display name, status, schedule, alert template, host mappings, and tactics as required by the [schema](schemas/rule.schema.json); use a unique alert title and begin with `status: "disabled"`. The generator requires parent technique IDs (such as `T1059`, not `T1059.001`); it cannot verify that the parent is valid for the chosen tactic.
+
+The agent previews the exact JSON, asks for your approval, then generates it. You can perform those steps yourself:
+
+```powershell
+.\scripts\New-DefenderRule.ps1 -Id my-rule
+# Review the complete preview before writing; -Write can replace an existing rule with the same ID.
+.\scripts\New-DefenderRule.ps1 -Id my-rule -Write
+.\scripts\New-DefenderRule.ps1 -Check
+.\scripts\Deploy-DefenderRules.ps1 -ValidateOnly
+```
+
+Commit both source files and `rules/<id>.json` in the same PR. The `rules` check and deployment validation reject missing source pairs or JSON that differs from the generated output. Line endings are normalized and trailing line breaks in KQL are omitted. Existing JSON-only rules remain supported and are not checked against KQL sources; do not remove a source pair to bypass review. Protect scripts, workflows, source files, and rules with appropriate reviewers. The historical preflight still checks the changed JSON, not the source files, and uses trusted base code. Configure the GitHub ruleset to require the checks and approval: local approval of a preview is not a PR review or production deployment approval.
+
+### Generate a draft PR in GitHub
+
+The [agentic workflow](.github/workflows/prepare-kql-rule.md) runs manually in GitHub Actions. Copilot recommends metadata and opens a **draft** PR with a disabled rule; it cannot approve, merge, or deploy it. This is separate from the VS Code prompt. Commit and merge the workflow source, its compiled `.lock.yml`, the KQL generator, its tests, and the existing historical preflight dependencies through a reviewed PR before trying to run it.
+
+Setup for a personal GitHub repository:
+
+1. Enable GitHub Actions and Copilot CLI access. Create a fine-grained PAT for your user account with **Copilot Requests: Read** and store it as the Actions secret `COPILOT_GITHUB_TOKEN`. Do not paste the token into a file, command history, issue, or log.
+2. Create and install a dedicated GitHub App on **only this repository**. Grant the permissions requested by the compiled workflow: **Actions: Read**, **Contents: Read and write**, **Issues: Read and write**, and **Pull requests: Read and write**. Store its client ID as Actions variable `DEFENDER_RULE_PR_APP_CLIENT_ID` and its private key as Actions secret `DEFENDER_RULE_PR_APP_PRIVATE_KEY`. The App publishes the draft PR and a CI-trigger commit; it must not have ruleset bypass or production environment access.
+3. Configure `rules`, `terraform`, and `Defender historical preflight` as required status checks in the `main` ruleset, require an independent review, and retain the separate `production` environment approval. The `preflight` environment and hunting identity must already be configured. Verify these protections actually apply to the App's PRs.
+
+From **Actions → Prepare a Defender rule for human review → Run workflow**, select `main`, enter a new lowercase `rule_id`, the KQL, and any useful detection context, and run it. Do not enter credentials, personal data, or sensitive tenant information: workflow inputs, source files, PRs, logs, artifacts, and the configured Copilot service can expose submitted content. Review your organization's data-handling and Copilot terms before enabling the workflow. The workflow uses a 50-AI-credit per-run inference limit; Actions and model usage may incur charges.
+
+The agent proposes one draft PR containing the KQL, metadata, and generated JSON. The local generator rejects existing IDs, enabled status, and query shapes unsupported by historical preflight; it does not run a live hunt or verify the MITRE mapping. Compare the PR's query with the submitted input, inspect the JSON and recommendations, mark the PR ready, and have a separate reviewer approve only after all required checks pass. The model and its instructions are not a security boundary: retain human review and do not give the App bypass privileges. A merge can trigger production deployment, subject to your environment protections; a disabled rule can still be created in Defender.
+
+The workflow uses [GitHub Agentic Workflows](https://docs.github.com/en/actions/tutorials/develop-agentic-workflows-in-github-actions). After editing its Markdown, regenerate the lock with `gh aw compile prepare-kql-rule --dir .github\workflows` using gh-aw 1.4.8, review the generated actions and secrets, and include both files in the PR. The compiler-generated workflow uses pinned actions and references the Copilot token and App private key only as GitHub secrets. The App key is used by downstream publication jobs, not provided to the agent. Review the compiled lock, requested App permissions, model data handling, and any newly introduced actions or secrets before enabling it.
+
+For the initial PR security review, the compiler adds `COPILOT_GITHUB_TOKEN` and `DEFENDER_RULE_PR_APP_PRIVATE_KEY` plus optional gh-aw GitHub/telemetry secret references. It pins `actions/checkout`, `actions/create-github-app-token`, `actions/download-artifact`, `actions/github-script`, `actions/setup-node`, `actions/upload-artifact`, and `github/gh-aw-actions/setup`, and digest-pinned gh-aw containers. No redirects are configured by the authored workflow. The upstream action implementations, container contents, model data handling, and live credential isolation have not been independently audited; a human should review them and the compiled lock before enabling the workflow.
+
+### Local historical preflight before opening a PR
+
+[New-DefenderPullRequest.ps1](scripts/New-DefenderPullRequest.ps1) tests committed, added or modified rule JSON files against live Advanced Hunting data before calling `gh pr create`. For each changed rule it fixes one UTC end time and runs **five sequential, non-overlapping, four-hour windows** (20 hours total). It sums the matching rows; each rule passes only after all five windows complete and its total is **less than five**. The script prints only rule IDs and counts, not query results. It does not create, enable, or run Defender detections.
+
+The [GitHub historical preflight](.github/workflows/pr-backtest.yml) uses the same window count and threshold. It runs trusted code from the PR base, so changes to the backtest take effect there only after they are merged into `main`.
+
+These are **estimated alert candidates**, not actual alerts: normal hourly rules use overlapping lookbacks, and alert generation, deduplication, caps, and processing can differ. This is a noise estimate, not a measure of detection effectiveness; independently test known-positive scenarios. A 20-hour lookback can miss intermittent activity visible over longer periods. Confirm that your tenant has retained and ingested **at least 20 hours** of data for every queried table and that your account has access to the full intended device/data scope. A zero count cannot prove data completeness. Allow for ingestion delay. `-ConfirmCoverage` records your acknowledgment; it cannot verify coverage.
+
+Prerequisites:
+
+1. PowerShell 7.4+, Git, GitHub CLI authenticated with permission to open PRs, and Azure CLI.
+2. Sign in to the correct Defender tenant using a user with appropriate Defender Advanced Hunting data permissions and the delegated Microsoft Graph **ThreatHunting.Read.All** permission, with any required administrator consent. For example:
+
+   ```powershell
+   az login --tenant "<tenant-id>" --scope "https://graph.microsoft.com/ThreatHunting.Read.All" --allow-no-subscriptions
+   ```
+
+   Organizational policies and the Azure CLI application's consent configuration may require administrator action; a successful login alone does not establish hunting access. Do not grant the deployment identity extra permission just for this local check.
+3. Use a committed feature branch pushed to `origin`, with a clean tracked working tree and no untracked files under `rules`. The script fetches `origin/main`, compares the branch's committed rules against its merge base with `main`, and rechecks local/remote branch tips and cleanliness immediately before creating the PR. Deleted rules have no query to backtest. If no rules are added or modified, it opens the PR without a hunting query.
+
+```powershell
+git switch -c feature/my-rule
+# Edit and test rules, then commit and push the feature branch.
+git add rules\my-rule.json
+git commit -m "Add custom detection" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+git push -u origin feature/my-rule
+
+.\scripts\New-DefenderPullRequest.ps1 -Title "Add custom detection" `
+  -Body "Describe the rule and its validation." -ConfirmCoverage
+```
+
+Each supported query must contain a single `DeviceEvents`, `DeviceProcessEvents`, `DeviceNetworkEvents`, `DeviceFileEvents`, `DeviceRegistryEvents`, or `DeviceLogonEvents` table, followed by simple `where` column-to-literal comparisons or literal lists and one final `project` of unmodified column names including `Timestamp`, `DeviceId`, and `ReportId`. The [example rule](rules/office-encoded-powershell.json) is supported. Joins, `let`, `ago()`, `now()`, aggregation, row limits, computed columns, and complex predicates are rejected rather than evaluated incorrectly. The script inserts half-open timestamp bounds **before** the filters and uses a server-side count. Unsupported valid KQL requires a separately reviewed backtest approach; it is not silently passed.
+
+Authentication errors, invalid/incomplete responses, unsupported queries, changed branch tips, and exhausted retries stop PR creation. The hunting API can throttle requests; five calls per rule can take time and consume tenant quota. Counts can change on a rerun as data arrives. This local command is **not a GitHub enforcement rule**: users can bypass it with the GitHub UI or `gh pr create`. Use a separate required GitHub status check if enforcement before merge is needed. There remains a small race between the final remote-tip check and GitHub processing PR creation; reviewers must confirm the tested commit.
+
 There is no automatic deletion. Removing a file leaves its remote rule intact; disable the rule in JSON before removal, or delete explicitly in the portal. Changing an ID creates a different rule. Existing portal rules should be adopted only after exporting/reviewing their actual IDs and configuration.
 
 PATCH preserves omitted properties. Removing an optional JSON property is not a request to clear it. Existing automated response actions or unsupported entity mappings are not automatically removed; review and clear these explicitly before adopting an existing rule.
@@ -126,6 +200,8 @@ PowerShell 7.4+, Azure CLI with Bicep, and Terraform **1.14.3** are required for
 .\scripts\Deploy-DefenderRules.ps1 -ValidateOnly
 .\tests\DefenderRules.Tests.ps1
 .\tests\Grant-GraphPermission.Tests.ps1
+.\tests\DefenderBacktest.Tests.ps1
+.\tests\New-DefenderRule.Tests.ps1
 az bicep build --file .\infra\bicep\main.bicep --stdout
 terraform -chdir=infra\terraform init -backend=false -lockfile=readonly
 terraform -chdir=infra\terraform validate

@@ -2,7 +2,7 @@ name: Deploy Defender rules
 on:
   push:
     branches: [main]
-    paths: ['rules/**', 'schemas/**', 'scripts/**', 'tests/**', '.github/workflows/deploy-rules.yml']
+    paths: ['rules/**', 'rule-sources/**', 'schemas/**', 'scripts/**', 'tests/**', '.github/workflows/deploy-rules.yml']
   workflow_dispatch:
     inputs:
       plan:
@@ -24,6 +24,7 @@ jobs:
           persist-credentials: false
       - shell: pwsh
         run: |
+          ./scripts/New-DefenderRule.ps1 -Check
           ./scripts/Deploy-DefenderRules.ps1 -ValidateOnly
           ./tests/DefenderRules.Tests.ps1
   deploy:
