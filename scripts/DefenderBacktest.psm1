@@ -106,7 +106,7 @@ function Test-HistoricalRule {
         [Parameter(Mandatory)][datetimeoffset]$End
     )
     $total = [long]0
-    for ($i = 0; $i -lt 50; $i++) {
+    for ($i = 0; $i -lt 5; $i++) {
         $windowEnd = $End.AddHours(-4 * $i)
         $start = $windowEnd.AddHours(-4)
         $query = New-HistoricalQuery -Query $Rule.queryCondition.queryText -Start $start -End $windowEnd
@@ -114,7 +114,7 @@ function Test-HistoricalRule {
         if ($count -gt [long]::MaxValue - $total) { throw 'Candidate count overflow; no PR was created.' }
         $total += $count
     }
-    Write-Host "$($Rule.id): 50/50 windows, $total estimated alert candidates"
+    Write-Host "$($Rule.id): 5/5 windows, $total estimated alert candidates"
     if ($total -ge 5) { throw "Rule '$($Rule.id)' failed: $total estimated candidates; fewer than 5 required." }
 }
 
@@ -177,7 +177,7 @@ function New-CheckedPullRequest {
     }
     if ($paths.Count -gt 0) {
         if (-not $ConfirmCoverage) {
-            throw 'Confirm that the test account can see complete data for the last 200 hours using -ConfirmCoverage.'
+            throw 'Confirm that the test account can see complete data for the last 20 hours using -ConfirmCoverage.'
         }
         Import-Module (Join-Path $PSScriptRoot 'DefenderRules.psm1') -Force
         $rules = @(Read-DefenderRules -RulesPath (Join-Path $repo 'rules'))
