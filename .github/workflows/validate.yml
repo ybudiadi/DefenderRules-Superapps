@@ -16,10 +16,12 @@ jobs:
       - name: Validate rules and run offline deployment tests
         shell: pwsh
         run: |
+          ./scripts/New-DefenderRule.ps1 -Check
           ./scripts/Deploy-DefenderRules.ps1 -ValidateOnly
           ./tests/DefenderRules.Tests.ps1
           ./tests/Grant-GraphPermission.Tests.ps1
           ./tests/DefenderBacktest.Tests.ps1
+          ./tests/New-DefenderRule.Tests.ps1
       - name: Compile Bicep
         shell: pwsh
         run: |
