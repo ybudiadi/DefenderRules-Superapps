@@ -1,8 +1,8 @@
 ---
+name: prepare-defender-rule
 description: Recommend metadata and prepare a reviewed Defender rule from KQL.
-agent: agent
+disable-model-invocation: true
 ---
-
 Help the user author a Microsoft Defender custom detection from their KQL. Read
 `schemas/rule.schema.json` and the rule lifecycle and historical preflight
 sections of `README.md`. Do not send the query or repository contents to an
