@@ -76,10 +76,18 @@ Set a unique alert title and map the returned `DeviceId` column to a host.
 Map `DeviceName` only if it is returned unmodified by the query. Use only a
 parent technique ID and a supported frequency. Never change an existing rule.
 
-Run exactly `pwsh -NoProfile -File ./scripts/New-AgentRule.ps1`. The trusted
-script writes the submitted KQL as data, rejects unsupported historical query
-shapes, and generates the JSON. If it fails, do not bypass it or create a PR;
-report the failure without revealing the query in logs.
+The shell starts in the repository root. Invoke the generator as a separate
+shell tool call containing only this exact command:
+
+```
+pwsh -NoProfile -File ./scripts/New-AgentRule.ps1
+```
+
+Do not add `cd`, arguments, pipes, redirection, or other commands to this
+call. The trusted script writes the submitted KQL as data, rejects unsupported
+historical query shapes, and generates the JSON. If it fails or is denied, do
+not bypass it or create a PR; report the failure without revealing the query
+in logs.
 
 Commit only the three new files, with the trailer
 `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`, then
