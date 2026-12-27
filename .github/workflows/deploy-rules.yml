@@ -27,6 +27,9 @@ jobs:
           ./scripts/New-DefenderRule.ps1 -Check
           ./scripts/Deploy-DefenderRules.ps1 -ValidateOnly
           ./tests/DefenderRules.Tests.ps1
+          ./tests/Grant-GraphPermission.Tests.ps1
+          ./tests/DefenderBacktest.Tests.ps1
+          ./tests/New-DefenderRule.Tests.ps1
   deploy:
     needs: validate
     runs-on: windows-2022

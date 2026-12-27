@@ -4,13 +4,27 @@ GitHub Actions deploys Advanced Hunting custom detections to the [Defender porta
 
 ## Repository layout
 
-Publish **this folder's contents as the root of a standalone GitHub repository**. Workflows in a subfolder of the current parent repository will not be discovered. No repository was initialized, committed, or pushed by this setup.
+Keep this folder's contents at the root of the GitHub repository. Workflows in a subfolder of the repository will not be discovered.
 
 - [rules](rules): reviewed JSON rule definitions with stable client-provided IDs.
 - [schema](schemas/rule.schema.json): deliberately limited v1.0 subset: scheduled, device-based, alert-only detections with host mappings. Extend the schema and tests deliberately for other entity types, continuous schedules, or automated response actions.
 - [PowerShell deployment](scripts/Deploy-DefenderRules.ps1): validate everything before writing, compare by ID, create/update, verify desired fields by reading back.
 - [Bicep](infra/bicep/main.bicep) / [Terraform](infra/terraform/main.tf): user-assigned managed identity and GitHub environment federation.
 - [validation](.github/workflows/validate.yml), [identity provisioning](.github/workflows/provision-identity.yml), [rule deployment](.github/workflows/deploy-rules.yml).
+
+## Pipeline outputs
+
+| Workflow | Trigger | Produces or changes |
+| --- | --- | --- |
+| **Validate Defender rules** | Pull requests, pushes to `main`, or manual dispatch | Offline rule and source-consistency checks, PowerShell tests, Bicep compilation, and Terraform format/validation results. It does not deploy resources or run KQL. |
+| **Defender PR historical preflight** | Pull requests targeting `main` | A required check with candidate counts for added or modified rules across five four-hour hunting windows. If no rules require testing, it reports that no hunting query was needed. It does not create rules. |
+| **Provision Defender deployment identity** | Manual dispatch from `main` | A managed identity and GitHub federated credential using either Bicep or Terraform, plus client, principal, and tenant IDs in the job output. A tenant administrator must separately grant Graph permission. |
+| **Deploy Defender rules** | Relevant pushes to `main`, or manual dispatch from `main` | Validates rules and runs the full offline PowerShell suite before using Graph to create or update detections. Manual dispatch defaults to a read-only comparison; push runs apply changes. Production environment protections apply to both. |
+| **Prepare a Defender rule for human review** | Manual dispatch | Intended to propose a disabled rule in a draft PR. The exact generator command was denied in a recent run, so PR creation is currently unreliable; use local authoring until the permission mismatch is resolved. |
+
+Validation and preflight checks are not proof that a query detects the intended behavior or that tenant data is complete. A passing preflight on a PR without changed rules does not mean a hunting query ran. Rule deployment does not delete remote rules when files are removed. Check the `production` and `bootstrap` environment settings in GitHub: required reviewers and prevention of self-review are configured there, not enforced by these workflow files.
+
+Changes to rules, sources, schemas, scripts, tests, or the deployment workflow itself trigger an apply run when pushed to `main`, even if the change is not to a rule. The production environment gate still applies.
 
 ## Prerequisites and trust boundaries
 
