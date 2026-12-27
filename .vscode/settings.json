@@ -1,0 +1,5 @@
+{
+    "chat.editor.preferCopilotHarness": true,
+    "chat.defaultToCopilotHarness": true,
+    "chat.editing.autoAcceptDelay": 20
+}
