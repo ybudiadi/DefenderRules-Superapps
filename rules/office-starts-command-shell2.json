@@ -1,0 +1,22 @@
+{
+  "id": "office-starts-command-shell2",
+  "displayName": "Office application starts Command Prompt2",
+  "description": "Detect Command Prompt launched by an Office application.",
+  "status": "disabled",
+  "queryCondition": {
+    "queryText": "DeviceProcessEvents\n| where InitiatingProcessFileName in~ ('powerpnt.exe', 'outlook.exe')\n| where FileName =~ 'cmd.exe'\n| project Timestamp, DeviceId, ReportId, DeviceName"
+  },
+  "schedule": { "frequency": "PT1H" },
+  "detectionAction": {
+    "alertTemplate": {
+      "title": "Office application started Command Prompt2",
+      "description": "An Office application launched cmd.exe.",
+      "severity": "medium",
+      "recommendedActions": "Review the document, process tree, and device timeline.",
+      "entityMappings": {
+        "hosts": [{ "deviceIdColumn": "DeviceId", "nameColumn": "DeviceName" }]
+      },
+      "tactics": [{ "tactic": "Execution", "techniques": [{ "technique": "T1059" }] }]
+    }
+  }
+}
